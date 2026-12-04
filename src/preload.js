@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld("aeloria", {
   accountLogin: (login, password) => ipcRenderer.invoke("account-login", login, password),
   accountLogout: () => ipcRenderer.invoke("account-logout"),
   accountReset: (password) => ipcRenderer.invoke("account-reset", password),
+  accountMicrosoft: () => ipcRenderer.invoke("account-microsoft"),
+  accountMicrosoftCancel: () => ipcRenderer.invoke("account-microsoft-cancel"),
   onAccount: (cb) => ipcRenderer.on("account", (_e, d) => cb(d)),
   getUpdateStatus: () => ipcRenderer.invoke("get-update-status"),
   updateGame: () => ipcRenderer.invoke("update-game"),

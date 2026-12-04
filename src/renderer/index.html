@@ -130,6 +130,13 @@
   .ael-info span { font-size:12px; color:var(--muted); }
   .ael-actions { display:flex; gap:8px; margin-top:8px; }
   .ael-error { color:var(--red); font-size:12px; margin-top:8px; }
+  .ael-ms { display:flex; flex-direction:column; gap:8px; margin-bottom:4px; }
+  .ael-ms[hidden], .ael-wait[hidden] { display:none; }
+  .btn.ms { display:flex; align-items:center; justify-content:center; gap:10px; background:#2f2f2f; border-color:#8c8c8c; color:#fff; font-family:"Segoe UI",inherit; font-weight:600; letter-spacing:0; }
+  .btn.ms:hover { background:#3b3b3b; border-color:#c8c8c8; }
+  .btn.ms svg { width:18px; height:18px; flex:none; }
+  .ael-or { display:flex; align-items:center; gap:10px; font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:1px; }
+  .ael-or::before, .ael-or::after { content:""; flex:1; height:1px; background:var(--line); }
   .ael-error:empty { display:none; }
 
   /* reglages */
@@ -230,6 +237,11 @@
         <section class="ael" id="aelBox" hidden>
           <h3>Compte Aéloria</h3>
           <form class="ael-form" id="aelLogin">
+            <div class="ael-ms" id="aelMsBox" hidden>
+              <button class="btn ms" type="button" id="aelMsBtn"><svg viewBox="0 0 21 21" aria-hidden="true"><path fill="#f25022" d="M1 1h9v9H1z"/><path fill="#7fba00" d="M11 1h9v9h-9z"/><path fill="#00a4ef" d="M1 11h9v9H1z"/><path fill="#ffb900" d="M11 11h9v9h-9z"/></svg>Continuer avec Microsoft</button>
+              <p class="ael-note ael-wait" id="aelMsWait" hidden>Termine la connexion dans ton navigateur, le launcher se connectera tout seul. <span class="ael-links"><a id="aelMsCancel">Annuler</a></span></p>
+              <div class="ael-or">ou avec un mot de passe</div>
+            </div>
             <input id="aelId" type="text" placeholder="Pseudo ou e-mail" autocomplete="username" maxlength="254" aria-label="Pseudo ou e-mail">
             <input id="aelPass" type="password" placeholder="Mot de passe" autocomplete="current-password" maxlength="128" aria-label="Mot de passe">
             <button class="btn primary" type="submit" id="aelLoginBtn">Se connecter</button>
@@ -290,9 +302,10 @@ if (!window.aeloria) {
     minimize() {}, maximize() {}, close() {},
     onProgress: cb => { if (demo.get("demo") === "loading") setTimeout(() => cb({ step: "launch", percent: 25, label: "Préparation de Minecraft 26.3…" }), 300); },
     onState: cb => { if (demo.get("demo") === "loading") setTimeout(() => cb({ playing: true, playerName: "Dev" }), 200); }, onError: () => {},
-    accountStatus: async () => demo.get("compte") === "connecte" ? { enabled: true, loggedIn: true, username: "Copassist", minecraft: "Dev", credits: 1200, signupUrl: "https://aeloria.netlify.app/compte.html#inscription" } : { enabled: !!demo.get("compte"), loggedIn: false, signupUrl: "https://aeloria.netlify.app/compte.html#inscription" },
+    accountStatus: async () => demo.get("compte") === "connecte" ? { enabled: true, loggedIn: true, username: "Copassist", minecraft: "Dev", credits: 1200, signupUrl: "https://aeloria.netlify.app/compte.html#inscription" } : { enabled: !!demo.get("compte"), loggedIn: false, microsoft: true, signupUrl: "https://aeloria.netlify.app/compte.html#inscription" },
     accountLogin: async () => ({ ok: false, message: "Identifiant ou mot de passe incorrect." }), accountLogout: async () => ({ enabled: true, loggedIn: false }),
-    accountReset: async () => ({ ok: false, message: "Aperçu : pas de connexion Microsoft." }), onAccount: () => {}
+    accountReset: async () => ({ ok: false, message: "Aperçu : pas de connexion Microsoft." }), onAccount: () => {},
+    accountMicrosoft: () => new Promise(resolve => { window.__demoMs = resolve; }), accountMicrosoftCancel: async () => { if (window.__demoMs) window.__demoMs({ ok: false, cancelled: true, message: "Connexion Microsoft annulée." }); }
   };
 }
 
@@ -351,6 +364,7 @@ function renderAeloria(status) {
   $("aelBox").hidden = !account.enabled;
   $("whoSub").textContent = whoSub();
   if (!account.enabled) return;
+  $("aelMsBox").hidden = !account.microsoft;
   const mode = account.loggedIn ? "info" : aelMode;
   $("aelLogin").hidden = mode !== "login"; $("aelReset").hidden = mode !== "reset"; $("aelInfo").hidden = mode !== "info";
   if (account.loggedIn) {
@@ -375,6 +389,15 @@ $("aelReset").onsubmit = e => { e.preventDefault(); aelBusy($("aelResetBtn"), as
   if (!r.ok) { $("aelError").textContent = r.message; return; }
   $("aelNew").value = $("aelNew2").value = ""; aelMode = "login"; renderAeloria(r.status);
 }); };
+$("aelMsBtn").onclick = () => aelBusy($("aelMsBtn"), async () => {
+  $("aelMsWait").hidden = false;
+  try {
+    const r = await aeloria.accountMicrosoft();
+    if (!r.ok) { if (!r.cancelled) $("aelError").textContent = r.message; return; }
+    renderAeloria(r.status);
+  } finally { $("aelMsWait").hidden = true; }
+});
+$("aelMsCancel").onclick = () => aeloria.accountMicrosoftCancel();
 $("aelSignup").onclick = () => account.signupUrl ? aeloria.openLink(account.signupUrl) : ($("aelError").textContent = "Le site n’est pas encore en ligne.");
 $("aelForgot").onclick = () => { aelMode = "reset"; renderAeloria(); $("aelNew").focus(); };
 $("aelBack").onclick = () => { aelMode = "login"; renderAeloria(); };

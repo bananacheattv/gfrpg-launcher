@@ -4,7 +4,7 @@ const { app, BrowserWindow, ipcMain, shell, clipboard, safeStorage } = require("
 const path = require("path");
 const fs = require("fs");
 const { Auth } = require("msmc");
-const { normalizeApi, AccountClient, ensureLinked } = require("./account");
+const { normalizeApi, AccountClient, ensureLinked, microsoftLogin } = require("./account");
 const { Game, download, valid } = require("./game");
 const { createLogger } = require("./logger");
 const { Presence, DEFAULT_APP_ID } = require("./discord");
@@ -197,10 +197,19 @@ function signupUrl() {
   if (/^https:\/\//i.test(links.account || "")) return links.account;
   return /^https:\/\//i.test(links.website || "") ? links.website.replace(/\/+$/, "") + "/compte.html#inscription" : "";
 }
+// Le back-end dit si la connexion Microsoft est activée (gardé 10 minutes).
+let microsoftCheck = { base: null, at: 0, value: false };
+async function microsoftAvailable(client) {
+  if (microsoftCheck.base === client.base && Date.now() - microsoftCheck.at < 600000) return microsoftCheck.value;
+  const value = await client.health().then(h => h.microsoft === true, () => false);
+  microsoftCheck = { base: client.base, at: Date.now(), value };
+  return value;
+}
 async function accountStatus(refresh = true) {
   const client = accountClient();
   const base = { enabled: !!client, signupUrl: signupUrl() };
   if (!client) return base;
+  base.microsoft = await microsoftAvailable(client);
   const token = openToken(settings.aeloriaToken);
   if (!token) return { ...base, loggedIn: false };
   const cached = { ...(settings.aeloriaUser || {}) };
@@ -398,6 +407,26 @@ ipcMain.handle("account-login", async (_e, login, password) => {
     return { ok: true, status: await accountStatus() };
   } catch (error) { return { ok: false, message: error.message }; }
 });
+// Connexion (ou inscription) avec Microsoft dans le navigateur ; le launcher attend puis récupère la session.
+let cancelMicrosoft = null;
+ipcMain.handle("account-microsoft", async () => {
+  const client = accountClient();
+  if (!client) return { ok: false, message: "Les comptes Aéloria ne sont pas encore ouverts." };
+  if (cancelMicrosoft) return { ok: false, message: "Connexion Microsoft déjà en cours dans ton navigateur." };
+  let cancelled = false;
+  cancelMicrosoft = () => { cancelled = true; };
+  try {
+    const data = await microsoftLogin(client, { open: url => shell.openExternal(url), isCancelled: () => cancelled });
+    saveAccount(data.token, data.account);
+    if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.focus(); }
+    return { ok: true, status: await accountStatus() };
+  } catch (error) {
+    return { ok: false, cancelled: !!error.cancelled, message: error.message };
+  } finally {
+    cancelMicrosoft = null;
+  }
+});
+ipcMain.handle("account-microsoft-cancel", () => { if (cancelMicrosoft) cancelMicrosoft(); return true; });
 ipcMain.handle("account-logout", async () => {
   const client = accountClient(), token = openToken(settings.aeloriaToken);
   saveAccount(null);

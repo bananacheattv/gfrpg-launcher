@@ -1,6 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { normalizeApi, AccountClient, ensureLinked } = require("../src/account");
+const { normalizeApi, AccountClient, ensureLinked, microsoftLogin } = require("../src/account");
 
 const MC = { accessToken: "mc-token-secret", uuid: "01234567-89ab-cdef-0123-456789abcdef", name: "Copassist" };
 
@@ -75,4 +75,48 @@ test("mot de passe oublié : prouvé par le compte Microsoft", async () => {
   const { client } = fakeServers();
   const data = await client.resetPassword(MC, "nouveau-mot-de-passe");
   assert.equal(data.token, "tok2");
+});
+
+// Connexion Microsoft : le navigateur s'ouvre, le launcher attend la session avec son secret « poll ».
+function fakeMicrosoftApi(steps) {
+  const calls = [];
+  const json = (status, body) => ({ ok: status < 400, status, json: async () => body });
+  const fetchImpl = async (url, init = {}) => {
+    const body = init.body ? JSON.parse(init.body) : null;
+    calls.push({ url, body });
+    if (url === "https://api.test/api/auth/microsoft/start") {
+      assert.deepEqual(body, { intent: "login", client: "launcher" });
+      return json(200, { url: steps.url || "https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize?x=1", poll: "secret-poll", expiresIn: 600 });
+    }
+    if (url === "https://api.test/api/auth/microsoft/poll") {
+      assert.equal(body.poll, "secret-poll");
+      const step = steps.poll.shift();
+      if (step === "réseau") throw new TypeError("fetch failed");
+      return step === "attente" ? json(200, { pending: true }) : step === "expiré" ? json(410, { error: "Connexion Microsoft expirée : recommence." }) : json(200, { token: "tok-ms", account: { username: "Lyra", minecraft: null } });
+    }
+    return json(404, {});
+  };
+  return { calls, client: new AccountClient("https://api.test", { fetchImpl }) };
+}
+
+test("Microsoft : navigateur ouvert, attente puis session (coupure réseau tolérée)", async () => {
+  const { client, calls } = fakeMicrosoftApi({ poll: ["attente", "réseau", "attente", "ok"] });
+  const opened = [];
+  const data = await microsoftLogin(client, { open: async url => opened.push(url), wait: async () => {} });
+  assert.equal(data.token, "tok-ms");
+  assert.equal(opened.length, 1);
+  assert.ok(opened[0].startsWith("https://login.microsoftonline.com/"));
+  assert.equal(calls.filter(c => c.url.endsWith("/poll")).length, 4);
+});
+
+test("Microsoft : annulation, expiration et lien inattendu", async () => {
+  let n = 0;
+  const cancel = fakeMicrosoftApi({ poll: ["attente", "attente", "attente"] });
+  await assert.rejects(microsoftLogin(cancel.client, { open: async () => {}, wait: async () => {}, isCancelled: () => ++n > 2 }), e => e.cancelled === true);
+  const expired = fakeMicrosoftApi({ poll: ["attente", "expiré"] });
+  await assert.rejects(microsoftLogin(expired.client, { open: async () => {}, wait: async () => {} }), /expirée/);
+  const evil = fakeMicrosoftApi({ url: "https://exemple.test/piege", poll: [] });
+  let opened = false;
+  await assert.rejects(microsoftLogin(evil.client, { open: async () => { opened = true; }, wait: async () => {} }), /inattendue/);
+  assert.equal(opened, false);
 });

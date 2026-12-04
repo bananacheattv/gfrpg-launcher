@@ -78,6 +78,46 @@ class AccountClient {
     const serverId = await this.prove("/auth/minecraft-challenge", null, mc);
     return this.call("/auth/reset-with-minecraft", { method: "POST", body: { serverId, minecraftName: mc.name, newPassword, client: "launcher" } });
   }
+
+  health() {
+    return this.call("/health");
+  }
+
+  microsoftStart() {
+    return this.call("/auth/microsoft/start", { method: "POST", body: { intent: "login", client: "launcher" } });
+  }
+
+  microsoftPoll(poll) {
+    return this.call("/auth/microsoft/poll", { method: "POST", body: { poll } });
+  }
+}
+
+/**
+ * Connexion (ou inscription) avec Microsoft : la page Microsoft s'ouvre dans le navigateur, le back-end reçoit
+ * l'identité, puis le launcher récupère sa session avec le secret « poll » qu'il est seul à connaître.
+ */
+async function microsoftLogin(client, { open, isCancelled = () => false, wait = ms => new Promise(r => setTimeout(r, ms)), interval = 2000 } = {}) {
+  const { url, poll, expiresIn } = await client.microsoftStart();
+  if (!/^https:\/\/login\.microsoftonline\.com\//.test(String(url)) || typeof poll !== "string") {
+    throw new Error("Réponse inattendue du serveur des comptes.");
+  }
+  await open(url);
+  const cancelled = () => Object.assign(new Error("Connexion Microsoft annulée."), { cancelled: true });
+  const deadline = Date.now() + Math.min(Number(expiresIn) || 600, 900) * 1000;
+  while (Date.now() < deadline) {
+    if (isCancelled()) throw cancelled();
+    await wait(interval);
+    if (isCancelled()) throw cancelled();
+    let result;
+    try {
+      result = await client.microsoftPoll(poll);
+    } catch (error) {
+      if (error.status === 0) continue; // coupure réseau passagère : on réessaie
+      throw error;
+    }
+    if (result.token) return result;
+  }
+  throw new Error("Connexion Microsoft expirée : recommence.");
 }
 
 /** Avant de jouer : compte valide, personnage lié (automatiquement la première fois) et identique au compte Microsoft. */
@@ -90,4 +130,4 @@ async function ensureLinked(client, token, mc) {
   return { account, credits };
 }
 
-module.exports = { normalizeApi, AccountClient, ensureLinked };
+module.exports = { normalizeApi, AccountClient, ensureLinked, microsoftLogin };
