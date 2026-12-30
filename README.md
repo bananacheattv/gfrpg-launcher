@@ -30,3 +30,6 @@ Rich Presence Discord « Dans le launcher » (même application que le jeu ; cou
 
 ### 1.3.13
 Adresse du serveur : `192.168.0.130:25565` (proxy Velocity sur le réseau local). Première publication de l'option « Jouer en solo » et de la connexion au compte Aéloria (inactive tant que `accountApi` est vide).
+
+### 1.3.14
+Bouton « Jouer en solo » retiré de l’accueil.
