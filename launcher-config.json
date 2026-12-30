@@ -2,7 +2,7 @@
   "manifestUrl": "https://github.com/bananacheattv/MMORPG_MOD/releases/download/latest/manifest.json",
   "minecraftVersion": "26.3",
   "neoforgeVersion": "26.3.0.39-beta",
-  "serverIp": "192.168.0.249:25565",
+  "serverIp": "192.168.0.130:25565",
   "autoConnect": true,
   "accountApi": "",
   "mods": [],

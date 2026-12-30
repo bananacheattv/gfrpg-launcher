@@ -27,3 +27,6 @@ Fond citadelle original partagé avec le jeu, navigation et cartes translucides,
 
 ### 1.3.12
 Rich Presence Discord « Dans le launcher » (même application que le jeu ; coupée pendant que le jeu tourne, `src/discord.js`) et onglet Logs (journal `launcher.log` dans `%APPDATA%\.grandfantacube`, `src/logger.js`).
+
+### 1.3.13
+Adresse du serveur : `192.168.0.130:25565` (proxy Velocity sur le réseau local). Première publication de l'option « Jouer en solo » et de la connexion au compte Aéloria (inactive tant que `accountApi` est vide).

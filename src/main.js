@@ -311,7 +311,7 @@ async function play(solo = false) {
     const soloWorld = solo && fs.existsSync(path.join(ROOT, "saves", "Aeloria Solo")) ? "Aeloria Solo" : null;
     const server = solo ? null : CONFIG.autoConnect && CONFIG.serverIp && !CONFIG.serverIp.startsWith("A_REMPLACER") ? CONFIG.serverIp : null;
     presence.setActive(false);
-    const p = game.launch(acc, [`-Xmx${settings.ram}G`, `-Daeloria.server=${CONFIG.serverIp || "192.168.0.249:25565"}`, ...(solo ? ["-Daeloria.solo=true"] : [])], server, soloWorld);
+    const p = game.launch(acc, [`-Xmx${settings.ram}G`, `-Daeloria.server=${CONFIG.serverIp || "192.168.0.130:25565"}`, ...(solo ? ["-Daeloria.solo=true"] : [])], server, soloWorld);
     activeGame = p;
     p.stdout.on("data", d => { try { process.stdout.write("[mc] " + d); logger.info("[mc] " + String(d).trimEnd()); } catch {} });
     p.stderr.on("data", d => { try { process.stdout.write("[mc] " + d); logger.info("[mc] " + String(d).trimEnd()); } catch {} });
